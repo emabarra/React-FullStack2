@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import styles from "./login.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
+import Login from '../../api/authApi';
 
 function Login() {
     const navigate = useNavigate();
@@ -14,7 +15,7 @@ function Login() {
     const [msgAlert, setMsgAlert] = useState("");
     const [disenoAlert, setDisenoAlert] = useState("danger");
 
-    function loguear() {
+    async function loguear() {
         if (txtUsuario.trim() === "" || txtContrasena.trim() === "") {
             setDisenoAlert("warning");
             setMsgAlert("Debes ingresar tanto el usuario como la contraseña.");
@@ -22,15 +23,13 @@ function Login() {
             return;
         }
 
-        if (txtUsuario === "usuario" && txtContrasena === "1234") {
-            navigate("/perfilusuario");
-        } else if (txtUsuario === "admin" && txtContrasena === "1234") {
-            navigate("/admin");
-        } else {
-            setDisenoAlert("danger");
-            setMsgAlert("Contraseña o Usuario Incorrecto.");
-            setShowAlert(true);
-        }
+        try {
+            const req = await login(txtUsuario, txtContrasena);
+            guardarToken(req.token);
+            navigate("/");
+        } catch (error) {
+            console.log("Credenciales incorrectas");        
+    }
     }
 
     return (
