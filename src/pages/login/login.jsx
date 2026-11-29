@@ -3,20 +3,21 @@ import { useNavigate, Link } from "react-router-dom";
 import styles from "./login.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
-import Login from '../../api/authApi';
+import { guardarToken } from '../../auth/auth';
+import { login } from '../../api/authApi';
 
-function Login() {
+export default function Login() {
     const navigate = useNavigate();
 
-    const [txtUsuario, setTxtUsuario] = useState("");
-    const [txtContrasena, setTxtContrasena] = useState("");
+    const [username, setUsername] = useState("");
+    const [password, setPassword] = useState("");
 
     const [showAlert, setShowAlert] = useState(false);
     const [msgAlert, setMsgAlert] = useState("");
     const [disenoAlert, setDisenoAlert] = useState("danger");
 
     async function loguear() {
-        if (txtUsuario.trim() === "" || txtContrasena.trim() === "") {
+        if (username.trim() === "" || password.trim() === "") {
             setDisenoAlert("warning");
             setMsgAlert("Debes ingresar tanto el usuario como la contraseña.");
             setShowAlert(true);
@@ -24,12 +25,15 @@ function Login() {
         }
 
         try {
-            const req = await login(txtUsuario, txtContrasena);
+            const req = await login(username, password);
             guardarToken(req.token);
-            navigate("/");
+            navigate("/perfilusuario");
         } catch (error) {
-            console.log("Credenciales incorrectas");        
-    }
+            console.error("Error al iniciar sesión:", error);
+            setDisenoAlert("danger");
+            setMsgAlert("Contraseña o Usuario Incorrecto.");
+            setShowAlert(true);
+        }
     }
 
     return (
@@ -56,8 +60,8 @@ function Login() {
                         placeholder="Ingrese Nombre de Usuario"
                         id="usuario"
                         className={styles.inputField}
-                        value={txtUsuario}
-                        onChange={(e) => setTxtUsuario(e.target.value)}
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
                     />
 
                     <label htmlFor="contrasena" className={styles.label}>
@@ -68,8 +72,8 @@ function Login() {
                         placeholder="Ingrese Contraseña"
                         id="contrasena"
                         className={styles.inputField}
-                        value={txtContrasena}
-                        onChange={(e) => setTxtContrasena(e.target.value)}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
                     />
 
                     <button type="button" onClick={loguear} className={styles.btnLogin}>
@@ -90,5 +94,3 @@ function Login() {
         </>
     );
 }
-
-export default Login;

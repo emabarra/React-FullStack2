@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Form from "react-bootstrap/Form";
 import InputGroup from "react-bootstrap/InputGroup";
@@ -6,33 +6,36 @@ import styles from "./gestionuser.module.css";
 import Navbar_Admin from "../../components/navbarAdmin/navbarAdmin";
 import App_alert from "../../components/alert/alert";
 import SelectRegionComuna from "../../components/selectRegionComuna/selectRegionComuna";
+import {
+  obtenerUsuarios,
+  buscarUsuarioPorId,
+  agregarUsuario,
+  actualizarUsuario,
+  eliminarUsuario,
+} from "../../api/usuariosApi";
+
+const formInicial = {
+  id_usuarios: null,
+  run: "",
+  nombre: "",
+  apellidos: "",
+  correo: "",
+  username: "",
+  password: "",
+  fechaNac: "",
+  region: "",
+  comuna: "",
+  tipo: "Cliente",
+  direccion: "",
+};
 
 function GestionUsuarios() {
-  const [usuarios, setUsuarios] = useState([
-    {
-      run: "217897653",
-      nombre: "Ernesto",
-      apellidos: "Suazo",
-      correo: "ernesto.suazo@gmail.cl",
-      region: "Región Metropolitana de Santiago",
-      comuna: "La Granja",
-      tipo: "Cliente",
-      direccion: "Av. La Serena 123",
-    },
-  ]);
+  const [usuarios, setUsuarios] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
 
-  const [formUser, setFormUser] = useState({
-    run: "",
-    nombre: "",
-    apellidos: "",
-    correo: "",
-    fechaNac: "",
-    region: "",
-    comuna: "",
-    tipo: "Cliente",
-    direccion: "",
-  });
-
+  const [formUser, setFormUser] = useState(formInicial);
   const [runUserEli, setRunUserEli] = useState("");
 
   const [mostrarAlerta, setMostrarAlerta] = useState(false);
@@ -45,6 +48,23 @@ function GestionUsuarios() {
     setMostrarAlerta(true);
   };
 
+  const cargarUsuarios = async () => {
+    try {
+      setCargando(true);
+      const data = await obtenerUsuarios();
+      setUsuarios(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error al obtener usuarios:", error);
+      lanzarAlerta("danger", "No se pudieron cargar los usuarios desde la base de datos.");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  useEffect(() => {
+    cargarUsuarios();
+  }, []);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (name === "region") {
@@ -54,32 +74,63 @@ function GestionUsuarios() {
     }
   };
 
-  const handleBuscar = () => {
-    const encontrado = usuarios.find(
-      (u) => u.run.trim().toLowerCase() === formUser.run.trim().toLowerCase()
-    );
+  const mapearUsuarioAForm = (u) => ({
+    id_usuarios: u.id_usuarios ?? null,
+    run: String(u.rut_usuario ?? u.run ?? ""),
+    nombre: u.nombre_usuario ?? u.nombre ?? "",
+    apellidos: u.apellidos_usuario ?? u.apellidos ?? "",
+    correo: u.correo_usuario ?? u.correo ?? "",
+    username: u.username ?? "",
+    password: "",
+    fechaNac: "",
+    region: u.region_usuario ?? u.region ?? "",
+    comuna: u.comuna_usuario ?? u.comuna ?? "",
+    tipo: u.tiposUsuario?.categoria_usuario ?? u.tipo ?? "Cliente",
+    direccion: u.direccion_usuario ?? u.direccion ?? "",
+  });
 
-    if (encontrado) {
-      setFormUser(encontrado);
-      lanzarAlerta("success", "Usuario encontrado y cargado en el formulario.");
-    } else {
+  const handleBuscar = async () => {
+    const termino = formUser.run.trim();
+    if (!termino) {
+      lanzarAlerta("danger", "Ingresa un RUN para buscar el usuario.");
+      return;
+    }
+
+    const encontradoLocal = usuarios.find((u) => {
+      const rutActual = String(u.rut_usuario ?? u.run ?? "").trim().toLowerCase();
+      return rutActual === termino.toLowerCase();
+    });
+
+    const idObjetivo = encontradoLocal?.id_usuarios;
+
+    if (!idObjetivo) {
       lanzarAlerta("danger", "No se encontró ningún usuario con ese RUN.");
+      return;
+    }
+
+    try {
+      const detalle = await buscarUsuarioPorId(idObjetivo);
+      setFormUser(mapearUsuarioAForm(detalle || encontradoLocal));
+      lanzarAlerta("success", "Usuario encontrado y cargado en el formulario.");
+    } catch (error) {
+      console.error("Error al buscar usuario por ID:", error);
+      setFormUser(mapearUsuarioAForm(encontradoLocal));
+      lanzarAlerta("warning", "Cargado desde la lista local; revisa la conexión con el servidor.");
     }
   };
 
-  const handleGuardar = (e) => {
+  const handleGuardar = async (e) => {
     e.preventDefault();
 
-    if (formUser.run.length < 7 || formUser.run.length > 9) {
+    if (formUser.run.trim().length < 7 || formUser.run.trim().length > 9) {
       lanzarAlerta("danger", "El RUN debe tener entre 7 y 9 números sin puntos ni guión.");
       return;
     }
 
-    if (formUser.nombre.trim().length < 2 || formUser.nombre.length > 50) {
+    if (formUser.nombre.trim().length < 2 || formUser.nombre.trim().length > 50) {
       lanzarAlerta("danger", "El nombre debe contener entre 2 y 50 caracteres.");
       return;
     }
-
 
     if (!formUser.region) {
       lanzarAlerta("danger", "Por favor seleccione una Región.");
@@ -91,55 +142,103 @@ function GestionUsuarios() {
       return;
     }
 
-    const existeIndex = usuarios.findIndex(
-      (u) => u.run.trim().toLowerCase() === formUser.run.trim().toLowerCase()
-    );
+    const esEdicion = formUser.id_usuarios !== null && formUser.id_usuarios !== undefined;
 
-    if (existeIndex !== -1) {
-      const copiaUsers = [...usuarios];
-      copiaUsers[existeIndex] = formUser;
-      setUsuarios(copiaUsers);
-      lanzarAlerta("success", "¡Usuario modificado con éxito!");
-    } else {
-      setUsuarios([...usuarios, formUser]);
-      lanzarAlerta("success", "¡Usuario registrado con éxito!");
+    if (!esEdicion && (!formUser.username.trim() || !formUser.password.trim())) {
+      lanzarAlerta("danger", "Para crear un usuario nuevo debes ingresar username y contraseña.");
+      return;
     }
 
-    setFormUser({
-      run: "",
-      nombre: "",
-      apellidos: "",
-      correo: "",
-      fechaNac: "",
-      region: "",
-      comuna: "",
-      tipo: "Cliente",
-      direccion: "",
-    });
+    try {
+      setGuardando(true);
+
+      if (esEdicion) {
+        const payloadActualizar = {
+          id_usuarios: formUser.id_usuarios,
+          rut_usuario: formUser.run.trim(),
+          nombre_usuario: formUser.nombre.trim(),
+          apellidos_usuario: formUser.apellidos.trim(),
+          correo_usuario: formUser.correo.trim(),
+          region_usuario: formUser.region.trim(),
+          comuna_usuario: formUser.comuna.trim(),
+          direccion_usuario: formUser.direccion.trim(),
+          tipo_usuario: formUser.tipo,
+        };
+
+        if (formUser.username.trim()) {
+          payloadActualizar.username = formUser.username.trim();
+        }
+        if (formUser.password.trim()) {
+          payloadActualizar.password = formUser.password;
+        }
+
+        await actualizarUsuario(payloadActualizar);
+        lanzarAlerta("success", "¡Usuario modificado con éxito!");
+      } else {
+        const payloadAgregar = {
+          rut_usuario: formUser.run.trim(),
+          nombre_usuario: formUser.nombre.trim(),
+          apellidos_usuario: formUser.apellidos.trim(),
+          correo_usuario: formUser.correo.trim(),
+          region_usuario: formUser.region.trim(),
+          comuna_usuario: formUser.comuna.trim(),
+          direccion_usuario: formUser.direccion.trim(),
+          username: formUser.username.trim(),
+          password: formUser.password,
+          tipo_usuario: formUser.tipo,
+        };
+
+        await agregarUsuario(payloadAgregar);
+        lanzarAlerta("success", "¡Usuario registrado con éxito!");
+      }
+
+      setFormUser(formInicial);
+      await cargarUsuarios();
+    } catch (error) {
+      console.error("Error al guardar usuario:", error);
+      if (String(error.message).includes("409")) {
+        lanzarAlerta("warning", "Ese nombre de usuario ya existe.");
+      } else {
+        lanzarAlerta("danger", "No se pudo guardar el usuario. Revisa los datos.");
+      }
+    } finally {
+      setGuardando(false);
+    }
   };
 
-  const handleEliminar = (e) => {
+  const handleEliminar = async (e) => {
     e.preventDefault();
 
-    if (runUserEli.trim().length < 7 || runUserEli.trim().length > 9) {
+    const termino = runUserEli.trim();
+    if (termino.length < 7 || termino.length > 9) {
       lanzarAlerta("danger", "El RUN ingresado debe tener entre 7 y 9 dígitos.");
       return;
     }
 
-    const existe = usuarios.some(
-      (u) => u.run.trim().toLowerCase() === runUserEli.trim().toLowerCase()
-    );
+    const usuarioObjetivo = usuarios.find((u) => {
+      const rutActual = String(u.rut_usuario ?? u.run ?? "").trim().toLowerCase();
+      return rutActual === termino.toLowerCase();
+    });
 
-    if (!existe) {
+    if (!usuarioObjetivo || !usuarioObjetivo.id_usuarios) {
       lanzarAlerta("danger", "No existe un usuario con ese RUN.");
-    } else {
-      setUsuarios(
-        usuarios.filter(
-          (u) => u.run.trim().toLowerCase() !== runUserEli.trim().toLowerCase()
-        )
-      );
+      return;
+    }
+
+    try {
+      setEliminando(true);
+      await eliminarUsuario(usuarioObjetivo.id_usuarios);
       lanzarAlerta("success", "¡Usuario eliminado correctamente!");
       setRunUserEli("");
+      if (formUser.id_usuarios === usuarioObjetivo.id_usuarios) {
+        setFormUser(formInicial);
+      }
+      await cargarUsuarios();
+    } catch (error) {
+      console.error("Error al eliminar usuario:", error);
+      lanzarAlerta("danger", "No se pudo eliminar el usuario.");
+    } finally {
+      setEliminando(false);
     }
   };
 
@@ -160,28 +259,45 @@ function GestionUsuarios() {
             <div className="text-center mt-2">
               <h2>Lista de usuarios</h2>
               <div className="mt-3">
-                <div className="list-group">
-                  {usuarios.map((user, idx) => (
-                    <div
-                      key={user.run || idx}
-                      className="list-group-item list-group-item-action flex-column align-items-start text-start"
-                    >
-                      <div className="d-flex w-100 justify-content-between">
-                        <h5 className="mb-1 text-success fw-bold">RUN: {user.run}</h5>
-                        <small className="badge bg-secondary">{user.tipo}</small>
-                      </div>
-                      <p className="mb-1 fw-bold">
-                        {user.nombre} {user.apellidos}
-                      </p>
-                      <small className="text-muted d-block">{user.correo}</small>
-                      {user.region && user.comuna && (
-                        <small className="text-primary">
-                          {user.comuna}, {user.region}
-                        </small>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                {cargando ? (
+                  <p className="text-muted">Cargando usuarios...</p>
+                ) : usuarios.length === 0 ? (
+                  <p className="text-muted">No hay usuarios registrados en la base de datos.</p>
+                ) : (
+                  <div className="list-group">
+                    {usuarios.map((user, idx) => {
+                      const runMostrar = user.rut_usuario ?? user.run ?? "Sin RUN";
+                      const nombreMostrar = user.nombre_usuario ?? user.nombre ?? "";
+                      const apellidosMostrar = user.apellidos_usuario ?? user.apellidos ?? "";
+                      const correoMostrar = user.correo_usuario ?? user.correo ?? "";
+                      const regionMostrar = user.region_usuario ?? user.region ?? "";
+                      const comunaMostrar = user.comuna_usuario ?? user.comuna ?? "";
+                      const tipoMostrar =
+                        user.tiposUsuario?.categoria_usuario ?? user.tipo ?? "Sin rol";
+
+                      return (
+                        <div
+                          key={user.id_usuarios ?? runMostrar ?? idx}
+                          className="list-group-item list-group-item-action flex-column align-items-start text-start"
+                        >
+                          <div className="d-flex w-100 justify-content-between">
+                            <h5 className="mb-1 text-success fw-bold">RUN: {runMostrar}</h5>
+                            <small className="badge bg-secondary">{tipoMostrar}</small>
+                          </div>
+                          <p className="mb-1 fw-bold">
+                            {nombreMostrar} {apellidosMostrar}
+                          </p>
+                          <small className="text-muted d-block">{correoMostrar}</small>
+                          {regionMostrar && comunaMostrar && (
+                            <small className="text-primary">
+                              {comunaMostrar}, {regionMostrar}
+                            </small>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -190,7 +306,11 @@ function GestionUsuarios() {
         <section id="agregarUser" className="mb-5">
           <div className="container-lg">
             <div className="text-center">
-              <h2>Agregar o Modificar Usuario</h2>
+              <h2>
+                {formUser.id_usuarios
+                  ? `Modificar Usuario (ID: ${formUser.id_usuarios})`
+                  : "Agregar o Modificar Usuario"}
+              </h2>
             </div>
             <div className="row justify-content-center my-4">
               <div className="col-lg-8">
@@ -210,6 +330,15 @@ function GestionUsuarios() {
                     >
                       Buscar Usuario
                     </button>
+                    {formUser.id_usuarios && (
+                      <button
+                        className="btn btn-outline-secondary"
+                        type="button"
+                        onClick={() => setFormUser(formInicial)}
+                      >
+                        Limpiar
+                      </button>
+                    )}
                   </InputGroup>
 
                   <div className="row">
@@ -231,6 +360,34 @@ function GestionUsuarios() {
                           name="apellidos"
                           placeholder="e.g Doe"
                           value={formUser.apellidos}
+                          onChange={handleChange}
+                        />
+                      </InputGroup>
+                    </div>
+                  </div>
+
+                  <div className="row">
+                    <div className="col-md-6">
+                      <Form.Label>Username</Form.Label>
+                      <InputGroup className="mb-3">
+                        <Form.Control
+                          name="username"
+                          placeholder="e.g jdoe_admin"
+                          value={formUser.username}
+                          onChange={handleChange}
+                        />
+                      </InputGroup>
+                    </div>
+                    <div className="col-md-6">
+                      <Form.Label>
+                        Contraseña {formUser.id_usuarios ? "(opcional al editar)" : ""}
+                      </Form.Label>
+                      <InputGroup className="mb-3">
+                        <Form.Control
+                          type="password"
+                          name="password"
+                          placeholder="********"
+                          value={formUser.password}
                           onChange={handleChange}
                         />
                       </InputGroup>
@@ -276,8 +433,12 @@ function GestionUsuarios() {
                   </InputGroup>
 
                   <div className="mt-4 text-center">
-                    <button type="submit" className="btn btn-primary w-100">
-                      Guardar Usuario
+                    <button type="submit" disabled={guardando} className="btn btn-primary w-100">
+                      {guardando
+                        ? "Guardando..."
+                        : formUser.id_usuarios
+                        ? "Actualizar Usuario"
+                        : "Guardar Usuario"}
                     </button>
                   </div>
                 </form>
@@ -304,8 +465,8 @@ function GestionUsuarios() {
                   </InputGroup>
 
                   <div className="mt-3 text-center">
-                    <button type="submit" className="btn btn-danger w-100">
-                      Eliminar Usuario
+                    <button type="submit" disabled={eliminando} className="btn btn-danger w-100">
+                      {eliminando ? "Eliminando..." : "Eliminar Usuario"}
                     </button>
                   </div>
                 </form>
