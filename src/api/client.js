@@ -37,5 +37,18 @@ export async function request(endpoint, method = "GET", body) {
         throw new Error(`Error: ${req.status}`);
     }
 
-    return req.status === 204 ? null : req.json();
+    if (req.status === 204) {
+        return null;
+    }
+
+    const text = await req.text();
+    if (!text) {
+        return null;
+    }
+
+    try {
+        return JSON.parse(text);
+    } catch {
+        return text;
+    }
 }

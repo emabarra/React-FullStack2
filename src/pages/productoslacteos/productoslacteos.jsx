@@ -1,49 +1,27 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import styles from "./productoslacteos.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
+import { obtenerCategorias } from "../../api/productoApi";
 
 const LLAVE_CARRITO = "carrito";
 
-function ProductosLacteos(){
-    const navigate = useNavigate();
+const IMAGENES_POR_CODIGO = {
+    PL001: "/imagenes/yogurt.jpg",
+    PL002: "/imagenes/quesillo.jpg",
+    PL003: "/imagenes/mantequilla.jpg",
+};
 
-    const productos = [
-        {
-            id: "PL001",
-            nombre: "Yogurt",
-            precio: 2500,
-            stock: 25,
-            descripcion:
-                "Nacido en el corazón del campo chileno, este yogur rústico rescata la autenticidad del campo en cada cucharada. Elaborado artesanalmente con leche entera y fresca de vacas criadas en libre pastoreo, destaca por su textura espesa, cremosa y ese toque ácido tan característico de las recetas de antes. Sin conservantes, espesantes ni procesos industriales: solo fermentos naturales, paciencia y el sabor puro de la naturaleza.",
-            imagen: "/imagenes/yogurt.jpg",
-        },
-        {
-            id: "PL002",
-            nombre: "Queso Gauda Artesanal",
-            precio: 8900,
-            stock: 45,
-            descripcion:
-                "Queso Gauda de elaboración artesanal, madurado a la perfección en cavas climatizadas. Ideal para sándwiches, tablas de queso o fundir. De textura semi-dura y sabor suave con un ligero toque a nuez.",
-            imagen: "/imagenes/quesillo.jpg",
-        },
-        {
-            id: "PL003",
-            nombre: "Mantequilla de Campo",
-            precio: 4500,
-            stock: 70,
-            descripcion:
-                "Mantequilla tradicional batida a partir de crema fresca, con un toque de sal de mar. Ideal para untar en pan amasado, repostería y salteados. Reconocida por su color amarillo intenso y sabor auténtico a campo.",
-            imagen: "/imagenes/mantequilla.jpg",
-        }
+const IMAGEN_POR_DEFECTO = "/imagenes/yogurt.jpg";
 
-    ];
-
+function ProductosLacteos() {
+    const [productos, setProductos] = useState([]);
+    const [cargando, setCargando] = useState(true);
     const [carrito, setCarrito] = useState([]);
     const [mensajeCompra, setMensajeCompra] = useState("");
 
-    const [showAlert,setShowAlert] = useState(false);
+    const [showAlert, setShowAlert] = useState(false);
     const [msgAlert, setMsgAlert] = useState("");
     const [disenoAlert, setDisenoAlert] = useState("primary");
 
@@ -52,10 +30,54 @@ function ProductosLacteos(){
         if (storageActual) {
             try {
                 setCarrito(JSON.parse(storageActual));
-            } catch (error) {
+            } catch {
                 setCarrito([]);
             }
         }
+    }, []);
+
+    useEffect(() => {
+        async function cargarLacteos() {
+            try {
+                setCargando(true);
+                const categorias = await obtenerCategorias();
+                const listaCats = Array.isArray(categorias) ? categorias : [];
+
+                const catLacteos = listaCats.find((cat) => {
+                    const nombre = String(cat.nombre_categoria || "")
+                        .trim()
+                        .toLowerCase()
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "");
+                    return nombre === "producto lacteo" || nombre === "productos lacteos";
+                });
+
+                const prodsCat = Array.isArray(catLacteos?.productos) ? catLacteos.productos : [];
+                const normalizados = prodsCat.map((p) => {
+                    const codigo = String(p.codigoProducto || "").trim().toUpperCase();
+                    return {
+                        id: p.id_productos,
+                        codigo,
+                        nombre: p.nombreProducto,
+                        precio: Number(p.precioProductos ?? 0),
+                        stock: Number(p.stockProducto ?? 0),
+                        descripcion: p.descripcionProducto || "",
+                        imagen: IMAGENES_POR_CODIGO[codigo] || IMAGEN_POR_DEFECTO,
+                    };
+                });
+
+                setProductos(normalizados);
+            } catch (error) {
+                console.error("Error al cargar productos lácteos:", error);
+                setDisenoAlert("danger");
+                setMsgAlert("No se pudieron cargar los productos desde la base de datos.");
+                setShowAlert(true);
+            } finally {
+                setCargando(false);
+            }
+        }
+
+        cargarLacteos();
     }, []);
 
     const guardarYActualizarCarrito = (nuevoCarrito) => {
@@ -64,9 +86,10 @@ function ProductosLacteos(){
     };
 
     function agregarAlCarrito(producto) {
+        const precioUnitario = Number(producto.precio ?? producto.precioPor500g ?? 0);
         const itemParaCarrito = {
             ...producto,
-            precioCalculado: producto.precio,
+            precioCalculado: precioUnitario,
         };
         const nuevoCarrito = [...carrito, itemParaCarrito];
         guardarYActualizarCarrito(nuevoCarrito);
@@ -83,25 +106,27 @@ function ProductosLacteos(){
             setDisenoAlert("warning");
             setMsgAlert("El carrito no debe estar vacio.");
             setShowAlert(true);
-            return true;
+            return;
         }
 
         setMensajeCompra("¡Gracias por tu compra! Tu pedido ha sido procesado exitosamente.");
         guardarYActualizarCarrito([]);
     }
+
     const total = carrito.reduce(
-        (sum, item) => sum + (item.precioCalculado || item.precio || item.precioPorKg || item.precioPor500g || 0),
+        (sum, item) => sum + Number(item.precioCalculado ?? item.precio ?? item.precioPorKg ?? item.precioPor500g ?? 0),
         0
     );
 
-    function irInicio() {
-        navigate("/");
-    }
-
-    return(
+    return (
         <>
             <Navbar_tienda />
-            <App_alert mostrarAlerta={showAlert} cerrarAlerta={() => setShowAlert(false)} variant={disenoAlert} msg={msgAlert}/>
+            <App_alert
+                mostrarAlerta={showAlert}
+                cerrarAlerta={() => setShowAlert(false)}
+                variant={disenoAlert}
+                msg={msgAlert}
+            />
 
             <main>
                 <section className={styles.descProducto}>
@@ -116,7 +141,6 @@ function ProductosLacteos(){
                     </div>
                 </section>
 
-                {/* Vista del Carrito */}
                 <section className={styles.seccionCarrito}>
                     <h2>Carrito de Compras</h2>
                     {carrito.length === 0 ? (
@@ -124,9 +148,10 @@ function ProductosLacteos(){
                     ) : (
                         <ul className={styles.listaCarrito}>
                             {carrito.map((item, index) => (
-                                <li key={index} className={styles.itemCarrito}>
+                                <li key={`${item.id}-${index}`} className={styles.itemCarrito}>
                                     <span>
-                                        {item.nombre} - ${ (item.precioCalculado || item.precio || item.precioPorKg || item.precioPor500g || 0).toLocaleString() }
+                                        {item.nombre} - $
+                                        {Number(item.precioCalculado ?? item.precio ?? item.precioPorKg ?? item.precioPor500g ?? 0).toLocaleString()}
                                     </span>
                                     <button
                                         className="btn btn-sm btn-outline-danger"
@@ -148,26 +173,35 @@ function ProductosLacteos(){
                     {mensajeCompra && <div className="mt-3 text-success fw-bold">{mensajeCompra}</div>}
                 </section>
 
-                {/* Grilla de Productos */}
                 <section>
                     <div className={styles.contenedorCard}>
-                        {productos.map((prod) => (
-                            <div key={prod.id} className={styles.card}>
-                                <h3>{prod.nombre}</h3>
-                                <img src={prod.imagen} alt={prod.nombre} />
-                                <p className={styles.precioStock}>Precio: ${prod.precio.toLocaleString()}</p>
-                                <p className={styles.precioStock}>Stock: {prod.stock} unidades de 500g</p>
-                                <p>{prod.descripcion}</p>
-                                <div className={styles.contenedorBtn}>
-                                    <button
-                                        className="btn btn-success"
-                                        onClick={() => agregarAlCarrito(prod)}
-                                    >
-                                        Agregar al carrito
-                                    </button>
+                        {cargando ? (
+                            <p className="text-muted">Cargando productos lácteos...</p>
+                        ) : productos.length === 0 ? (
+                            <p className="text-muted">No hay productos registrados en esta categoría.</p>
+                        ) : (
+                            productos.map((prod) => (
+                                <div key={prod.id} className={styles.card}>
+                                    <h3>{prod.nombre}</h3>
+                                    <img src={prod.imagen} alt={prod.nombre} />
+                                    <p className={styles.precioStock}>
+                                        Precio: ${Number(prod.precio).toLocaleString()}
+                                    </p>
+                                    <p className={styles.precioStock}>
+                                        Stock: {prod.stock} unidades de 500g
+                                    </p>
+                                    <p>{prod.descripcion}</p>
+                                    <div className={styles.contenedorBtn}>
+                                        <button
+                                            className="btn btn-success"
+                                            onClick={() => agregarAlCarrito(prod)}
+                                        >
+                                            Agregar al carrito
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </section>
             </main>

@@ -14,6 +14,8 @@ import {
   eliminarUsuario,
 } from "../../api/usuariosApi";
 
+const ITEMS_POR_PAGINA = 10;
+
 const formInicial = {
   id_usuarios: null,
   run: "",
@@ -31,6 +33,7 @@ const formInicial = {
 
 function GestionUsuarios() {
   const [usuarios, setUsuarios] = useState([]);
+  const [paginaActual, setPaginaActual] = useState(1);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
@@ -52,7 +55,9 @@ function GestionUsuarios() {
     try {
       setCargando(true);
       const data = await obtenerUsuarios();
-      setUsuarios(Array.isArray(data) ? data : []);
+      const lista = Array.isArray(data) ? data : [];
+      setUsuarios(lista);
+      setPaginaActual(1);
     } catch (error) {
       console.error("Error al obtener usuarios:", error);
       lanzarAlerta("danger", "No se pudieron cargar los usuarios desde la base de datos.");
@@ -64,6 +69,16 @@ function GestionUsuarios() {
   useEffect(() => {
     cargarUsuarios();
   }, []);
+
+  const totalPaginas = Math.max(1, Math.ceil(usuarios.length / ITEMS_POR_PAGINA));
+  const indiceInicio = (paginaActual - 1) * ITEMS_POR_PAGINA;
+  const usuariosPaginados = usuarios.slice(indiceInicio, indiceInicio + ITEMS_POR_PAGINA);
+
+  useEffect(() => {
+    if (paginaActual > totalPaginas) {
+      setPaginaActual(totalPaginas);
+    }
+  }, [paginaActual, totalPaginas]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -257,47 +272,79 @@ function GestionUsuarios() {
         <section className="mb-5">
           <div className="container-lg">
             <div className="text-center mt-2">
-              <h2>Lista de usuarios</h2>
-              <div className="mt-3">
-                {cargando ? (
-                  <p className="text-muted">Cargando usuarios...</p>
-                ) : usuarios.length === 0 ? (
-                  <p className="text-muted">No hay usuarios registrados en la base de datos.</p>
-                ) : (
-                  <div className="list-group">
-                    {usuarios.map((user, idx) => {
-                      const runMostrar = user.rut_usuario ?? user.run ?? "Sin RUN";
-                      const nombreMostrar = user.nombre_usuario ?? user.nombre ?? "";
-                      const apellidosMostrar = user.apellidos_usuario ?? user.apellidos ?? "";
-                      const correoMostrar = user.correo_usuario ?? user.correo ?? "";
-                      const regionMostrar = user.region_usuario ?? user.region ?? "";
-                      const comunaMostrar = user.comuna_usuario ?? user.comuna ?? "";
-                      const tipoMostrar =
-                        user.tiposUsuario?.categoria_usuario ?? user.tipo ?? "Sin rol";
+              <h2 className="text-dark">Lista de usuarios</h2>
+              <div className="card shadow-sm border mt-3 text-start">
+                <div className="card-body">
+                  {cargando ? (
+                    <p className="text-muted text-center mb-0">Cargando usuarios...</p>
+                  ) : usuarios.length === 0 ? (
+                    <p className="text-muted text-center mb-0">
+                      No hay usuarios registrados en la base de datos.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="list-group list-group-flush">
+                        {usuariosPaginados.map((user, idx) => {
+                          const runMostrar = user.rut_usuario ?? user.run ?? "Sin RUN";
+                          const nombreMostrar = user.nombre_usuario ?? user.nombre ?? "";
+                          const apellidosMostrar = user.apellidos_usuario ?? user.apellidos ?? "";
+                          const correoMostrar = user.correo_usuario ?? user.correo ?? "";
+                          const regionMostrar = user.region_usuario ?? user.region ?? "";
+                          const comunaMostrar = user.comuna_usuario ?? user.comuna ?? "";
+                          const tipoMostrar =
+                            user.tiposUsuario?.categoria_usuario ?? user.tipo ?? "Sin rol";
 
-                      return (
-                        <div
-                          key={user.id_usuarios ?? runMostrar ?? idx}
-                          className="list-group-item list-group-item-action flex-column align-items-start text-start"
-                        >
-                          <div className="d-flex w-100 justify-content-between">
-                            <h5 className="mb-1 text-success fw-bold">RUN: {runMostrar}</h5>
-                            <small className="badge bg-secondary">{tipoMostrar}</small>
-                          </div>
-                          <p className="mb-1 fw-bold">
-                            {nombreMostrar} {apellidosMostrar}
-                          </p>
-                          <small className="text-muted d-block">{correoMostrar}</small>
-                          {regionMostrar && comunaMostrar && (
-                            <small className="text-primary">
-                              {comunaMostrar}, {regionMostrar}
-                            </small>
-                          )}
+                          return (
+                            <div
+                              key={user.id_usuarios ?? runMostrar ?? idx}
+                              className="list-group-item list-group-item-action flex-column align-items-start"
+                            >
+                              <div className="d-flex w-100 justify-content-between">
+                                <h5 className="mb-1 text-success fw-bold">RUN: {runMostrar}</h5>
+                                <small className="badge bg-secondary">{tipoMostrar}</small>
+                              </div>
+                              <p className="mb-1 fw-bold text-dark">
+                                {nombreMostrar} {apellidosMostrar}
+                              </p>
+                              <small className="text-muted d-block">{correoMostrar}</small>
+                              {regionMostrar && comunaMostrar && (
+                                <small className="text-primary">
+                                  {comunaMostrar}, {regionMostrar}
+                                </small>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {usuarios.length > ITEMS_POR_PAGINA && (
+                        <div className="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                          <button
+                            type="button"
+                            className="btn btn-outline-secondary btn-sm"
+                            disabled={paginaActual === 1}
+                            onClick={() => setPaginaActual((prev) => Math.max(1, prev - 1))}
+                          >
+                            Anterior
+                          </button>
+                          <span className="text-dark small fw-semibold">
+                            Página {paginaActual} de {totalPaginas} ({usuarios.length} usuarios)
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-outline-primary btn-sm"
+                            disabled={paginaActual === totalPaginas}
+                            onClick={() =>
+                              setPaginaActual((prev) => Math.min(totalPaginas, prev + 1))
+                            }
+                          >
+                            Siguiente página
+                          </button>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -306,7 +353,7 @@ function GestionUsuarios() {
         <section id="agregarUser" className="mb-5">
           <div className="container-lg">
             <div className="text-center">
-              <h2>
+              <h2 className="text-dark">
                 {formUser.id_usuarios
                   ? `Modificar Usuario (ID: ${formUser.id_usuarios})`
                   : "Agregar o Modificar Usuario"}
@@ -315,7 +362,7 @@ function GestionUsuarios() {
             <div className="row justify-content-center my-4">
               <div className="col-lg-8">
                 <form onSubmit={handleGuardar}>
-                  <Form.Label>RUN del usuario (Sin puntos ni guión)</Form.Label>
+                  <Form.Label className="text-dark">RUN del usuario (Sin puntos ni guión)</Form.Label>
                   <InputGroup className="mb-3">
                     <Form.Control
                       name="run"
@@ -343,7 +390,7 @@ function GestionUsuarios() {
 
                   <div className="row">
                     <div className="col-md-6">
-                      <Form.Label>Nombre</Form.Label>
+                      <Form.Label className="text-dark">Nombre</Form.Label>
                       <InputGroup className="mb-3">
                         <Form.Control
                           name="nombre"
@@ -354,7 +401,7 @@ function GestionUsuarios() {
                       </InputGroup>
                     </div>
                     <div className="col-md-6">
-                      <Form.Label>Apellidos</Form.Label>
+                      <Form.Label className="text-dark">Apellidos</Form.Label>
                       <InputGroup className="mb-3">
                         <Form.Control
                           name="apellidos"
@@ -368,7 +415,7 @@ function GestionUsuarios() {
 
                   <div className="row">
                     <div className="col-md-6">
-                      <Form.Label>Username</Form.Label>
+                      <Form.Label className="text-dark">Username</Form.Label>
                       <InputGroup className="mb-3">
                         <Form.Control
                           name="username"
@@ -379,7 +426,7 @@ function GestionUsuarios() {
                       </InputGroup>
                     </div>
                     <div className="col-md-6">
-                      <Form.Label>
+                      <Form.Label className="text-dark">
                         Contraseña {formUser.id_usuarios ? "(opcional al editar)" : ""}
                       </Form.Label>
                       <InputGroup className="mb-3">
@@ -394,7 +441,7 @@ function GestionUsuarios() {
                     </div>
                   </div>
 
-                  <Form.Label>Correo electrónico</Form.Label>
+                  <Form.Label className="text-dark">Correo electrónico</Form.Label>
                   <InputGroup className="mb-3">
                     <Form.Control
                       name="correo"
@@ -410,7 +457,7 @@ function GestionUsuarios() {
                     onChange={handleChange}
                   />
 
-                  <Form.Label>Categoría de Usuario</Form.Label>
+                  <Form.Label className="text-dark">Categoría de Usuario</Form.Label>
                   <Form.Select
                     name="tipo"
                     className="mb-3"
@@ -422,7 +469,7 @@ function GestionUsuarios() {
                     <option value="Vendedor">Vendedor</option>
                   </Form.Select>
 
-                  <Form.Label>Dirección</Form.Label>
+                  <Form.Label className="text-dark">Dirección</Form.Label>
                   <InputGroup className="mb-3">
                     <Form.Control
                       name="direccion"
@@ -450,12 +497,12 @@ function GestionUsuarios() {
         <section id="eliminarUser" className="mb-5">
           <div className="container-lg">
             <div className="text-center">
-              <h2>Eliminar Usuario</h2>
+              <h2 className="text-dark">Eliminar Usuario</h2>
             </div>
             <div className="row justify-content-center my-4">
               <div className="col-lg-6">
                 <form onSubmit={handleEliminar}>
-                  <Form.Label>RUN del usuario a eliminar</Form.Label>
+                  <Form.Label className="text-dark">RUN del usuario a eliminar</Form.Label>
                   <InputGroup className="mb-3">
                     <Form.Control
                       placeholder="e.g 217897653"

@@ -3,14 +3,16 @@ import { useNavigate, Link } from "react-router-dom";
 import styles from "./login.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
-import { guardarToken } from '../../auth/auth';
-import { login } from '../../api/authApi';
+import { guardarToken } from "../../auth/auth";
+import { login } from "../../api/authApi";
+import { obtenerUsuarios } from "../../api/usuariosApi";
 
 export default function Login() {
     const navigate = useNavigate();
 
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [cargando, setCargando] = useState(false);
 
     const [showAlert, setShowAlert] = useState(false);
     const [msgAlert, setMsgAlert] = useState("");
@@ -25,14 +27,46 @@ export default function Login() {
         }
 
         try {
-            const req = await login(username, password);
+            setCargando(true);
+            const usernameLimpio = username.trim();
+            const req = await login(usernameLimpio, password);
+
             guardarToken(req.token);
-            navigate("/perfilusuario");
+            localStorage.setItem("username", usernameLimpio);
+
+            let esAdmin = false;
+            try {
+                const listaUsuarios = await obtenerUsuarios();
+                const usuariosArray = Array.isArray(listaUsuarios) ? listaUsuarios : [];
+                const usuarioActual = usuariosArray.find(
+                    (u) => String(u.username || "").trim().toLowerCase() === usernameLimpio.toLowerCase()
+                );
+
+                const categoria = String(
+                    usuarioActual?.tiposUsuario?.categoria_usuario ??
+                    usuarioActual?.categoria_usuario ??
+                    usuarioActual?.tipo ??
+                    ""
+                )
+                    .trim()
+                    .toLowerCase();
+
+                esAdmin = categoria === "administrador" || categoria === "admin";
+            } catch (rolError) {
+                console.warn("No se pudo determinar el rol desde /api/usuarios:", rolError);
+            }
+
+            localStorage.setItem("rolUsuario", esAdmin ? "ADMIN" : "USUARIO");
+            window.dispatchEvent(new Event("auth-change"));
+
+            navigate(esAdmin ? "/admin" : "/perfilusuario");
         } catch (error) {
             console.error("Error al iniciar sesión:", error);
             setDisenoAlert("danger");
             setMsgAlert("Contraseña o Usuario Incorrecto.");
             setShowAlert(true);
+        } finally {
+            setCargando(false);
         }
     }
 
@@ -76,8 +110,13 @@ export default function Login() {
                         onChange={(e) => setPassword(e.target.value)}
                     />
 
-                    <button type="button" onClick={loguear} className={styles.btnLogin}>
-                        Iniciar Sesión
+                    <button
+                        type="button"
+                        onClick={loguear}
+                        disabled={cargando}
+                        className={styles.btnLogin}
+                    >
+                        {cargando ? "Ingresando..." : "Iniciar Sesión"}
                     </button>
 
                     <Link to="/" className={styles.link}>
@@ -93,4 +132,5 @@ export default function Login() {
             </main>
         </>
     );
+
 }

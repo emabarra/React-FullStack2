@@ -1,25 +1,43 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import styles from "./navbar.module.css";
+import { cerrarSesion, getToken } from "../../auth/auth";
 
 function Navbar_tienda() {
     const navigate = useNavigate();
+
+    const [estaLogueado, setEstaLogueado] = useState(() => Boolean(getToken()));
+    const [rolUsuario, setRolUsuario] = useState(() => localStorage.getItem("rolUsuario") || "USUARIO");
+
+    useEffect(() => {
+        const sincronizarSesion = () => {
+            setEstaLogueado(Boolean(getToken()));
+            setRolUsuario(localStorage.getItem("rolUsuario") || "USUARIO");
+        };
+
+        window.addEventListener("auth-change", sincronizarSesion);
+        window.addEventListener("storage", sincronizarSesion);
+
+        return () => {
+            window.removeEventListener("auth-change", sincronizarSesion);
+            window.removeEventListener("storage", sincronizarSesion);
+        };
+    }, []);
 
     function irInicio() {
         navigate("/");
     }
 
-    function irContacto() {
-        navigate("/contacto");
+    function handleCerrarSesion(e) {
+        e.preventDefault();
+        cerrarSesion();
+        localStorage.removeItem("username");
+        localStorage.removeItem("rolUsuario");
+        window.dispatchEvent(new Event("auth-change"));
+        navigate("/login");
     }
 
-    function irFidelizacion() {
-        navigate("/fidelizacion");
-    }
-
-    function irBlog() {
-        navigate("/blog");
-    }
+    const rutaPerfil = rolUsuario === "ADMIN" ? "/admin" : "/perfilusuario";
 
     return (
         <header>
@@ -60,7 +78,6 @@ function Navbar_tienda() {
                                     Blog
                                 </Link>
                             </li>
-                            {/* NUEVO ENLACE DE RESEÑAS */}
                             <li className="nav-item">
                                 <Link className="nav-link" to="/resenas">
                                     Reseñas
@@ -107,10 +124,49 @@ function Navbar_tienda() {
                                     <i className="bi bi-shop"></i> Centros de Distribución
                                 </Link>
                             </li>
-                            <li className="nav-item">
-                                <Link className="nav-link" to="/login">
+
+                            <li className="nav-item dropdown">
+                                <a
+                                    className="nav-link dropdown-toggle"
+                                    href="#"
+                                    role="button"
+                                    data-bs-toggle="dropdown"
+                                    aria-expanded="false"
+                                >
                                     <i className="bi bi-person-circle"></i>
-                                </Link>
+                                </a>
+                                <ul className="dropdown-menu dropdown-menu-end">
+                                    {estaLogueado ? (
+                                        <>
+                                            <li>
+                                                <Link className="dropdown-item" to={rutaPerfil}>
+                                                    <i className="bi bi-person-badge me-2"></i>
+                                                    Perfil de usuario
+                                                </Link>
+                                            </li>
+                                            <li>
+                                                <hr className="dropdown-divider" />
+                                            </li>
+                                            <li>
+                                                <a
+                                                    href="/login"
+                                                    className="dropdown-item text-danger"
+                                                    onClick={handleCerrarSesion}
+                                                >
+                                                    <i className="bi bi-box-arrow-right me-2"></i>
+                                                    Cerrar sesión
+                                                </a>
+                                            </li>
+                                        </>
+                                    ) : (
+                                        <li>
+                                            <Link className="dropdown-item" to="/login">
+                                                <i className="bi bi-box-arrow-in-right me-2"></i>
+                                                Iniciar sesión
+                                            </Link>
+                                        </li>
+                                    )}
+                                </ul>
                             </li>
                         </ul>
                     </div>

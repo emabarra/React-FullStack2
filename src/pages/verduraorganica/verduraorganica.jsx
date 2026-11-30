@@ -1,62 +1,25 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import styles from "./verduraorganica.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
+import { obtenerCategorias } from "../../api/productoApi";
 
 const LLAVE_CARRITO = "carrito";
 
+const IMAGENES_POR_CODIGO = {
+    VR001: "/imagenes/Zanahoria-org.jpg",
+    VR002: "/imagenes/fresh-spinach.jpg",
+    VR003: "/imagenes/tricolor-pim.jpg",
+    VR004: "/imagenes/brocoli.jpg",
+    VR005: "/imagenes/tomatecherry.jpg",
+};
+
+const IMAGEN_POR_DEFECTO = "/imagenes/Zanahoria-org.jpg";
+
 function VerdurasOrganicas() {
-    const navigate = useNavigate();
-
-    const productos = [
-        {
-            id: "VR001",
-            nombre: "Zanahorias Orgánicas",
-            precio: 1200,
-            stock: 100,
-            descripcion:
-                "Zanahorias crujientes cultivadas sin pesticidas en la Región de O'Higgins. Excelente fuente de vitamina A y fibra, ideales para ensaladas, jugos o como snack saludable.",
-            imagen: "/imagenes/Zanahoria-org.jpg",
-        },
-        {
-            id: "VR002",
-            nombre: "Espinacas Frescas",
-            precio: 700,
-            stock: 80,
-            descripcion:
-                "Espinacas frescas y nutritivas, perfectas para ensaladas y batidos verdes. Estas espinacas son cultivadas bajo prácticas orgánicas que garantizan su calidad y valor nutricional.",
-            imagen: "/imagenes/fresh-spinach.jpg",
-        },
-        {
-            id: "VR003",
-            nombre: "Pimientos Tricolores",
-            precio: 1500,
-            stock: 120,
-            descripcion:
-                "Pimientos rojos, amarillos y verdes, ideales para salteados y platos coloridos. Ricos en antioxidantes y vitaminas, estos pimientos añaden un toque vibrante y saludable a cualquier receta.",
-            imagen: "/imagenes/tricolor-pim.jpg",
-        },
-        {
-            id: "VR004",
-            nombre: "Brócoli Orgánico",
-            precio: 1800,
-            stock: 60,
-            descripcion:
-                "Brócoli fresco de cultivo orgánico, libre de pesticidas. Perfecto para cocinar al vapor, saltear o incorporar en sopas. Cultivado en suelos ricos que garantizan un color verde intenso y alto valor nutricional.",
-            imagen: "/imagenes/brocoli.jpg",
-        },
-        {
-            id: "VR005",
-            nombre: "Tomates Cherry Orgánicos",
-            precio: 2000,
-            stock: 90,
-            descripcion:
-                "Tomates cherry vibrantes y llenos de sabor, cultivados bajo estrictos estándares orgánicos. Ideales para ensaladas frescas, picoteos o asados. Poseen un equilibrio perfecto entre acidez y dulzor.",
-            imagen: "/imagenes/tomatecherry.jpg",
-        },
-    ];
-
+    const [productos, setProductos] = useState([]);
+    const [cargando, setCargando] = useState(true);
     const [carrito, setCarrito] = useState([]);
     const [mensajeCompra, setMensajeCompra] = useState("");
 
@@ -69,10 +32,54 @@ function VerdurasOrganicas() {
         if (storageActual) {
             try {
                 setCarrito(JSON.parse(storageActual));
-            } catch (error) {
+            } catch {
                 setCarrito([]);
             }
         }
+    }, []);
+
+    useEffect(() => {
+        async function cargarVerduras() {
+            try {
+                setCargando(true);
+                const categorias = await obtenerCategorias();
+                const listaCats = Array.isArray(categorias) ? categorias : [];
+
+                const catVerduras = listaCats.find((cat) => {
+                    const nombre = String(cat.nombre_categoria || "")
+                        .trim()
+                        .toLowerCase()
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "");
+                    return nombre === "verdura organica" || nombre === "verduras organicas";
+                });
+
+                const prodsCat = Array.isArray(catVerduras?.productos) ? catVerduras.productos : [];
+                const normalizados = prodsCat.map((p) => {
+                    const codigo = String(p.codigoProducto || "").trim().toUpperCase();
+                    return {
+                        id: p.id_productos,
+                        codigo,
+                        nombre: p.nombreProducto,
+                        precio: Number(p.precioProductos ?? 0),
+                        stock: Number(p.stockProducto ?? 0),
+                        descripcion: p.descripcionProducto || "",
+                        imagen: IMAGENES_POR_CODIGO[codigo] || IMAGEN_POR_DEFECTO,
+                    };
+                });
+
+                setProductos(normalizados);
+            } catch (error) {
+                console.error("Error al cargar verduras orgánicas:", error);
+                setDisenoAlert("danger");
+                setMsgAlert("No se pudieron cargar los productos desde la base de datos.");
+                setShowAlert(true);
+            } finally {
+                setCargando(false);
+            }
+        }
+
+        cargarVerduras();
     }, []);
 
     const guardarYActualizarCarrito = (nuevoCarrito) => {
@@ -81,9 +88,10 @@ function VerdurasOrganicas() {
     };
 
     function agregarAlCarrito(producto) {
+        const precioUnitario = Number(producto.precio ?? producto.precioPorKg ?? 0);
         const itemParaCarrito = {
             ...producto,
-            precioCalculado: producto.precio,
+            precioCalculado: precioUnitario,
         };
         const nuevoCarrito = [...carrito, itemParaCarrito];
         guardarYActualizarCarrito(nuevoCarrito);
@@ -108,7 +116,7 @@ function VerdurasOrganicas() {
     }
 
     const total = carrito.reduce(
-        (sum, item) => sum + (item.precioCalculado || item.precio || item.precioPorKg || item.precioPor500g || 0),
+        (sum, item) => sum + Number(item.precioCalculado ?? item.precio ?? item.precioPorKg ?? item.precioPor500g ?? 0),
         0
     );
 
@@ -143,9 +151,10 @@ function VerdurasOrganicas() {
                     ) : (
                         <ul className={styles.listaCarrito}>
                             {carrito.map((item, index) => (
-                                <li key={index} className={styles.itemCarrito}>
+                                <li key={`${item.id}-${index}`} className={styles.itemCarrito}>
                                     <span>
-                                        {item.nombre} - ${ (item.precioCalculado || item.precio || item.precioPorKg || item.precioPor500g || 0).toLocaleString() }
+                                        {item.nombre} - $
+                                        {Number(item.precioCalculado ?? item.precio ?? item.precioPorKg ?? item.precioPor500g ?? 0).toLocaleString()}
                                     </span>
                                     <button
                                         className="btn btn-sm btn-outline-danger"
@@ -169,23 +178,33 @@ function VerdurasOrganicas() {
 
                 <section>
                     <div className={styles.contenedorCard}>
-                        {productos.map((prod) => (
-                            <div key={prod.id} className={styles.card}>
-                                <h3>{prod.nombre}</h3>
-                                <img src={prod.imagen} alt={prod.nombre} />
-                                <p className={styles.precioStock}>Precio por kg: ${prod.precio.toLocaleString()}</p>
-                                <p className={styles.precioStock}>Stock disponible: {prod.stock} kg</p>
-                                <p>{prod.descripcion}</p>
-                                <div className={styles.contenedorBtn}>
-                                    <button
-                                        className="btn btn-success"
-                                        onClick={() => agregarAlCarrito(prod)}
-                                    >
-                                        Agregar al carrito
-                                    </button>
+                        {cargando ? (
+                            <p className="text-muted">Cargando verduras orgánicas...</p>
+                        ) : productos.length === 0 ? (
+                            <p className="text-muted">No hay productos registrados en esta categoría.</p>
+                        ) : (
+                            productos.map((prod) => (
+                                <div key={prod.id} className={styles.card}>
+                                    <h3>{prod.nombre}</h3>
+                                    <img src={prod.imagen} alt={prod.nombre} />
+                                    <p className={styles.precioStock}>
+                                        Precio por kg: ${Number(prod.precio).toLocaleString()}
+                                    </p>
+                                    <p className={styles.precioStock}>
+                                        Stock disponible: {prod.stock} kg
+                                    </p>
+                                    <p>{prod.descripcion}</p>
+                                    <div className={styles.contenedorBtn}>
+                                        <button
+                                            className="btn btn-success"
+                                            onClick={() => agregarAlCarrito(prod)}
+                                        >
+                                            Agregar al carrito
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </section>
             </main>

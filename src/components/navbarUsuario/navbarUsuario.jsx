@@ -1,79 +1,113 @@
+import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import styles from "./navbarUsuario.module.css"
+import styles from "./navbarUsuario.module.css";
+import { cerrarSesion, getToken } from "../../auth/auth";
 
-function Navbar_Usuario(){
-
+function Navbar_Usuario() {
   const navigate = useNavigate();
-    // Función para navegar programáticamente al inicio (root "/")
-    function irInicio() {
-        navigate("/");
-    }
+  const [estaLogueado, setEstaLogueado] = useState(() => Boolean(getToken()));
 
-    function irPerfilUsuario() {
-        navigate("/perfilusuario");
-    }
+  useEffect(() => {
+    const sincronizarSesion = () => {
+      setEstaLogueado(Boolean(getToken()));
+    };
 
-    function irHistorialCompras() {
-        navigate("/historialcompras");
-    }
+    window.addEventListener("auth-change", sincronizarSesion);
+    window.addEventListener("storage", sincronizarSesion);
 
-    return(
-      
-        
+    return () => {
+      window.removeEventListener("auth-change", sincronizarSesion);
+      window.removeEventListener("storage", sincronizarSesion);
+    };
+  }, []);
 
-     <header>
-        <nav className={`navbar navbar-expand-lg ${styles.miClase}`}>
-          <div className="container-fluid">
-            <Link className="navbar-brand fw-bold" to="/perfilusuario">
-              Menú Usuario
-            </Link>
-            <button
-              className="navbar-toggler"
-              type="button"
-              data-bs-toggle="collapse"
-              data-bs-target="#navbarNav"
-              aria-controls="navbarNav"
-              aria-expanded="false"
-              aria-label="Toggle navigation"
-            >
-              <span className="navbar-toggler-icon"></span>
-            </button>
-            <div className="collapse navbar-collapse" id="navbarNav">
-              <ul className="navbar-nav ms-auto">
-                <li className="nav-item">
-                  <Link className="nav-link" to="/perfilusuario">
-                    Página Principal
-                  </Link>
-                </li>
+  function handleCerrarSesion(e) {
+    e.preventDefault();
+    cerrarSesion();
+    localStorage.removeItem("username");
+    localStorage.removeItem("rolUsuario");
+    window.dispatchEvent(new Event("auth-change"));
+    navigate("/login");
+  }
+
+  return (
+    <header>
+      <nav className={`navbar navbar-expand-lg ${styles.miClase}`}>
+        <div className="container-fluid">
+          <Link className="navbar-brand fw-bold" to="/perfilusuario">
+            Menú Usuario
+          </Link>
+          <button
+            className="navbar-toggler"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#navbarNav"
+            aria-controls="navbarNav"
+            aria-expanded="false"
+            aria-label="Toggle navigation"
+          >
+            <span className="navbar-toggler-icon"></span>
+          </button>
+          <div className="collapse navbar-collapse" id="navbarNav">
+            <ul className="navbar-nav ms-auto">
+              <li className="nav-item">
+                <Link className="nav-link" to="/">
+                  Página Principal
+                </Link>
+              </li>
+              {estaLogueado && (
                 <li className="nav-item">
                   <Link className="nav-link" to="/historialcompras">
                     <i className="bi bi-boxes me-1"></i>Historial de compras
                   </Link>
                 </li>
-                <li className="nav-item dropdown">
-                  <a
-                    className="nav-link dropdown-toggle"
-                    href="#"
-                    role="button"
-                    data-bs-toggle="dropdown"
-                    aria-expanded="false"
-                  >
-                    <i className="bi bi-person-circle"></i>
-                  </a>
-                  <ul className="dropdown-menu dropdown-menu-end">
+              )}
+              <li className="nav-item dropdown">
+                <a
+                  className="nav-link dropdown-toggle"
+                  href="#"
+                  role="button"
+                  data-bs-toggle="dropdown"
+                  aria-expanded="false"
+                >
+                  <i className="bi bi-person-circle"></i>
+                </a>
+                <ul className="dropdown-menu dropdown-menu-end">
+                  {estaLogueado ? (
+                    <>
+                      <li>
+                        <Link className="dropdown-item" to="/perfilusuario">
+                          Perfil de usuario
+                        </Link>
+                      </li>
+                      <li>
+                        <hr className="dropdown-divider" />
+                      </li>
+                      <li>
+                        <a
+                          href="/login"
+                          className="dropdown-item text-danger"
+                          onClick={handleCerrarSesion}
+                        >
+                          Cerrar sesión
+                        </a>
+                      </li>
+                    </>
+                  ) : (
                     <li>
-                      <Link className="dropdown-item text-danger" to="/login">
-                        Cerrar Sesión
+                      <Link className="dropdown-item" to="/login">
+                        Iniciar sesión
                       </Link>
                     </li>
-                  </ul>
-                </li>
-              </ul>
-            </div>
+                  )}
+                </ul>
+              </li>
+            </ul>
           </div>
-        </nav>
-      </header>
-    )
+        </div>
+      </nav>
+    </header>
+  );
 }
 
-export default Navbar_Usuario
+export default Navbar_Usuario;

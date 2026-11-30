@@ -1,65 +1,28 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import styles from "./frutaFresca.module.css";
 import Navbar_tienda from "../../components/navbar/navbar";
 import App_alert from "../../components/alert/alert";
+import { obtenerCategorias } from "../../api/productoApi";
 
 const LLAVE_CARRITO = "carrito";
 
+const IMAGENES_POR_CODIGO = {
+    FR001: "/imagenes/ManzanaFuji.jpg",
+    FR002: "/imagenes/NaranjaValencia.jpeg",
+    FR003: "/imagenes/uvas.jpg",
+    FR004: "/imagenes/peras.jpg",
+    FR005: "/imagenes/arandanos.jpg",
+};
+
+const IMAGEN_POR_DEFECTO = "/imagenes/ManzanaFuji.jpg";
+
 function FrutasFrescas() {
-    const navigate = useNavigate();
-
-    const productos = [
-        {
-            id: "FR001",
-            nombre: "Manzanas Fuji",
-            precioPorKg: 1200,
-            stockEnKg: 150,
-            descripcion:
-                "Manzanas Fuji crujientes y dulces, cultivadas en el Valle del Maule. Perfectas para meriendas saludables o como ingrediente en postres. Estas Manzanas son conocidas por su textura firme y su sabor equilibrado entre dulce y ácido.",
-            imagen: "/imagenes/ManzanaFuji.jpg",
-        },
-        {
-            id: "FR002",
-            nombre: "Naranjas Valencia",
-            precioPorKg: 1000,
-            stockEnKg: 200,
-            descripcion:
-                "Jugosas y ricas en vitamina C, estas naranjas Valencia son ideales para jugos frescos y refrescantes. Cultivadas en condiciones climáticas óptimas que aseguran su dulzura y jugosidad.",
-            imagen: "/imagenes/NaranjaValencia.jpeg",
-        },
-        {
-            id: "FR003",
-            nombre: "Uvas Thompson",
-            precioPorKg: 2500,
-            stockEnKg: 80,
-            descripcion:
-                "Uvas Thompson dulces y sin semilla, cultivadas en los soleados valles de la zona central. Excelentes para disfrutar frescas o en ensaladas de frutas. Destacan por su piel fina y gran jugosidad.",
-            imagen: "/imagenes/uvas.jpg",
-        },
-        {
-            id: "FR004",
-            nombre: "Peras Packham",
-            precioPorKg: 1400,
-            stockEnKg: 120,
-            descripcion:
-                "Peras Packham jugosas y de textura suave, originarias de huertos del sur. Ideales para consumo directo o compotas. Estas peras son reconocidas por su pulpa blanca y sabor delicado.",
-            imagen: "/imagenes/peras.jpg",
-        },
-        {
-            id: "FR005",
-            nombre: "Arándanos Frescos",
-            precioPorKg: 4000,
-            stockEnKg: 110,
-            descripcion:
-                "Arándanos frescos y firmes, cosechados a mano en la región de La Araucanía. Perfectos para batidos, repostería o como un snack rico en antioxidantes. Destacan por su intenso color azul y sabor dulce con un ligero toque ácido.",
-            imagen: "/imagenes/arandanos.jpg",
-        },
-    ];
-
+    const [productos, setProductos] = useState([]);
+    const [cargando, setCargando] = useState(true);
     const [carrito, setCarrito] = useState([]);
     const [mensajeCompra, setMensajeCompra] = useState("");
-    const [showAlert,setShowAlert] = useState(false);
+    const [showAlert, setShowAlert] = useState(false);
     const [msgAlert, setMsgAlert] = useState("");
     const [disenoAlert, setDisenoAlert] = useState("primary");
 
@@ -68,10 +31,50 @@ function FrutasFrescas() {
         if (storageActual) {
             try {
                 setCarrito(JSON.parse(storageActual));
-            } catch (error) {
+            } catch {
                 setCarrito([]);
             }
         }
+    }, []);
+
+    useEffect(() => {
+        async function cargarFrutas() {
+            try {
+                setCargando(true);
+                const categorias = await obtenerCategorias();
+                const listaCats = Array.isArray(categorias) ? categorias : [];
+
+                const catFrutas = listaCats.find((cat) => {
+                    const nombre = String(cat.nombre_categoria || "").trim().toLowerCase();
+                    return nombre === "fruta fresca" || nombre === "frutas frescas";
+                });
+
+                const prodsCat = Array.isArray(catFrutas?.productos) ? catFrutas.productos : [];
+                const normalizados = prodsCat.map((p) => {
+                    const codigo = String(p.codigoProducto || "").trim().toUpperCase();
+                    return {
+                        id: p.id_productos,
+                        codigo,
+                        nombre: p.nombreProducto,
+                        precioPorKg: Number(p.precioProductos ?? 0),
+                        stockEnKg: Number(p.stockProducto ?? 0),
+                        descripcion: p.descripcionProducto || "",
+                        imagen: IMAGENES_POR_CODIGO[codigo] || IMAGEN_POR_DEFECTO,
+                    };
+                });
+
+                setProductos(normalizados);
+            } catch (error) {
+                console.error("Error al cargar frutas frescas:", error);
+                setDisenoAlert("danger");
+                setMsgAlert("No se pudieron cargar los productos desde la base de datos.");
+                setShowAlert(true);
+            } finally {
+                setCargando(false);
+            }
+        }
+
+        cargarFrutas();
     }, []);
 
     const guardarYActualizarCarrito = (nuevoCarrito) => {
@@ -95,23 +98,24 @@ function FrutasFrescas() {
             setDisenoAlert("warning");
             setMsgAlert("El carrito no debe estar vacio.");
             setShowAlert(true);
-            return true;
+            return;
         }
 
         setMensajeCompra("¡Gracias por tu compra! Tu pedido ha sido procesado exitosamente.");
         guardarYActualizarCarrito([]);
     }
 
-    const total = carrito.reduce((sum, item) => sum + item.precioPorKg, 0);
-
-    function irInicio() {
-        navigate("/");
-    }
+    const total = carrito.reduce((sum, item) => sum + Number(item.precioPorKg || 0), 0);
 
     return (
         <>
-        <Navbar_tienda/>
-        <App_alert mostrarAlerta={showAlert} cerrarAlerta={() => setShowAlert(false)} variant={disenoAlert} msg={msgAlert}/>
+            <Navbar_tienda />
+            <App_alert
+                mostrarAlerta={showAlert}
+                cerrarAlerta={() => setShowAlert(false)}
+                variant={disenoAlert}
+                msg={msgAlert}
+            />
             <main>
                 <section className={styles.descProducto}>
                     <div className={styles.contenedorDesc}>
@@ -125,7 +129,6 @@ function FrutasFrescas() {
                     </div>
                 </section>
 
-                {/* Sección Carrito de Compras */}
                 <section className={styles.seccionCarrito}>
                     <h2>Carrito de Compras</h2>
                     {carrito.length === 0 ? (
@@ -133,9 +136,9 @@ function FrutasFrescas() {
                     ) : (
                         <ul className={styles.listaCarrito}>
                             {carrito.map((item, index) => (
-                                <li key={index} className={styles.itemCarrito}>
+                                <li key={`${item.id}-${index}`} className={styles.itemCarrito}>
                                     <span>
-                                        {item.nombre} - ${item.precioPorKg.toLocaleString()} / kg
+                                        {item.nombre} - ${Number(item.precioPorKg).toLocaleString()} / kg
                                     </span>
                                     <button
                                         className="btn btn-sm btn-outline-danger"
@@ -157,26 +160,35 @@ function FrutasFrescas() {
                     {mensajeCompra && <div className="mt-3 text-success fw-bold">{mensajeCompra}</div>}
                 </section>
 
-                {/* Catálogo de Productos */}
                 <section>
                     <div className={styles.contenedorCard}>
-                        {productos.map((prod) => (
-                            <div key={prod.id} className={styles.card}>
-                                <h3>{prod.nombre}</h3>
-                                <img src={prod.imagen} alt={prod.nombre} />
-                                <p className={styles.precioStock}>Precio por kg: ${prod.precioPorKg.toLocaleString()}</p>
-                                <p className={styles.precioStock}>Stock disponible: {prod.stockEnKg} kg</p>
-                                <p>{prod.descripcion}</p>
-                                <div className={styles.contenedorBtn}>
-                                    <button
-                                        className="btn btn-success"
-                                        onClick={() => agregarAlCarrito(prod)}
-                                    >
-                                        Agregar al carrito
-                                    </button>
+                        {cargando ? (
+                            <p className="text-muted">Cargando frutas frescas...</p>
+                        ) : productos.length === 0 ? (
+                            <p className="text-muted">No hay productos registrados en esta categoría.</p>
+                        ) : (
+                            productos.map((prod) => (
+                                <div key={prod.id} className={styles.card}>
+                                    <h3>{prod.nombre}</h3>
+                                    <img src={prod.imagen} alt={prod.nombre} />
+                                    <p className={styles.precioStock}>
+                                        Precio por kg: ${Number(prod.precioPorKg).toLocaleString()}
+                                    </p>
+                                    <p className={styles.precioStock}>
+                                        Stock disponible: {prod.stockEnKg} kg
+                                    </p>
+                                    <p>{prod.descripcion}</p>
+                                    <div className={styles.contenedorBtn}>
+                                        <button
+                                            className="btn btn-success"
+                                            onClick={() => agregarAlCarrito(prod)}
+                                        >
+                                            Agregar al carrito
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </section>
             </main>
