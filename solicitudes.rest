@@ -1,1 +1,29 @@
 ###http --> 80 #https --> 443
+@url_base=
+@token=
+
+### Login
+POST url http://{{url_base}}api/auth/login HTTP/1.1
+content-type: application/json
+
+{
+    "username": "Picky",
+    "password": "1235"
+}
+
+
+### Registro de usuario
+POST url http://{{url_base}}api/auth/registro HTTP/1.1
+content-type: application/json
+
+{
+    "username": "Picky",
+    "password": "1235"
+}
+
+### Obtener usuarios
+GET url http://{{url_base}}/usuarios HTTP/1.1
+Authorization: Bearer {{token}}
+content-type: application/json
+
+

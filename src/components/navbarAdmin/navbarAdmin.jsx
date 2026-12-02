@@ -75,6 +75,11 @@ function Navbar_Admin() {
                   <i className="bi bi-telephone-fill me-1"></i>Contactos
                 </Link>
               </li>
+              <li className="nav-item">
+                <Link className="nav-link" to="/">
+                  <i className="bi bi-house-door me-1"></i>Página Principal
+                </Link>
+              </li>
               <li className="nav-item dropdown">
                 <a
                   className="nav-link dropdown-toggle"

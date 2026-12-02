@@ -1,12 +1,8 @@
 import { cerrarSesion, getToken } from "../auth/auth";
 
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+const API_URL = (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, "");
 
 export async function request(endpoint, method = "GET", body) {
-    if (!API_URL) {
-        throw new Error("Falta configurar VITE_API_URL en el archivo .env");
-    }
-
     const token = getToken();
     const isFormData = body instanceof FormData;
 
@@ -18,7 +14,11 @@ export async function request(endpoint, method = "GET", body) {
         headers.Authorization = `Bearer ${token}`;
     }
 
-    const cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+    let cleanEndpoint = String(endpoint || "").replace(/^\/+/, "");
+    if (API_URL.endsWith("/api") && cleanEndpoint.startsWith("api/")) {
+        cleanEndpoint = cleanEndpoint.slice(4);
+    }
+
     const url = `${API_URL}/${cleanEndpoint}`;
 
     const req = await fetch(url, {
